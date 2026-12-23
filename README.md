@@ -154,3 +154,7 @@ To set your team's size line, test command or rules page, copy [config.example.m
 - [How the skill works, step by step](skills/refactor/README.md)
 - [How it decides what to split, merge or keep](skills/refactor/references/structure-judgment.md)
 - [How it tests a refactor](skills/refactor/references/tests.md)
+
+## License
+
+[MIT](LICENSE)
