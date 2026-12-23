@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>__TITLE__</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+  :root { --bg:#fafaf9; --surface:#fff; --border:#d9dde3; --text:#0f172a; --muted:#5b6472;
+          --rem:#c0262d; --rem-bg:#fde8e9; --add:#1a8f4a; --add-bg:#e3f6ea; --chg:#1f6fd1; --chg-bg:#e4effc; --split:#7c3aed; --split-bg:#efe7fd; --same:#9aa3b0; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font:15px/1.6 'Noto Sans KR',-apple-system,'Segoe UI',sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 28px 0; }
+  h1 { font-size:24px; line-height:1.3; }
+  .sub { color:var(--muted); font-size:14px; margin:4px 0 12px; }
+  nav { display:flex; gap:4px; border-bottom:1px solid var(--border); padding:0 28px; background:var(--bg); }
+  nav button { font:inherit; font-size:15px; padding:9px 18px; border:1px solid transparent; border-bottom:none; background:none; cursor:pointer; color:var(--muted); border-radius:6px 6px 0 0; }
+  nav button.on { background:var(--surface); border-color:var(--border); color:var(--text); font-weight:700; margin-bottom:-1px; padding-bottom:10px; }
+  main { padding:20px 28px 48px; max-width:1360px; }
+  .tab { display:none; } .tab.on { display:block; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  table { border-collapse:collapse; font-size:14px; background:var(--surface); }
+  th, td { padding:6px 12px; border:1px solid var(--border); text-align:right; white-space:nowrap; }
+  th { background:#f1f3f6; text-align:center; font-weight:600; }
+  td.l, th.l { text-align:left; }
+  td.wrap { white-space:normal; }
+  tr.delta td { font-weight:700; background:#f8f9fb; }
+  .up { color:var(--rem); } .down { color:var(--add); } .zero { color:var(--muted); }
+  .box { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:14px 18px; margin:18px 0; }
+  .box h2 { margin-bottom:6px; }
+  .box p { margin:2px 0 8px; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; color:var(--muted); margin:8px 0; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:5px; }
+  .sw.removed { background:var(--rem); } .sw.added { background:var(--add); } .sw.changed { background:var(--chg); } .sw.same { background:var(--same); }
+  .sw.split { background:var(--split); height:5px; vertical-align:2px; width:22px; }
+  .grp { margin:10px 0 4px; font-weight:700; }
+  .grp.removed { color:var(--rem); } .grp.added { color:var(--add); } .grp.changed { color:var(--chg); } .grp.split { color:var(--split); }
+  ul.list { list-style:none; font-size:14px; }
+  ul.list li { padding:2px 0 2px 10px; border-left:4px solid transparent; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+  ul.list li.removed { border-color:var(--rem); background:var(--rem-bg); text-decoration:line-through; text-decoration-color:rgba(192,38,45,.5); }
+  ul.list li.added { border-color:var(--add); background:var(--add-bg); }
+  ul.list li.changed { border-color:var(--chg); background:var(--chg-bg); }
+  ul.list li.split { border-color:var(--split); background:var(--split-bg); }
+  ul.list li em { font-style:normal; color:var(--muted); font-family:'Noto Sans KR',sans-serif; }
+  .ctl { display:flex; gap:6px; margin:0 0 10px; align-items:center; flex-wrap:wrap; }
+  .ctl button { font:inherit; font-size:14px; padding:4px 12px; border:1px solid var(--border); background:var(--surface); border-radius:14px; cursor:pointer; }
+  .ctl button.on { background:var(--text); color:#fff; border-color:var(--text); }
+  .ctl .note { color:var(--muted); font-size:13px; margin-left:8px; }
+  tr.removed td { background:var(--rem-bg); color:var(--rem); } tr.removed td.f { text-decoration:line-through; }
+  tr.added td { background:var(--add-bg); } tr.changed td { background:var(--chg-bg); }
+  td.f { text-align:left; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+  .tag { font-weight:700; } .tag.removed { color:var(--rem); } .tag.added { color:var(--add); } .tag.changed { color:var(--chg); }
+  #gwrap { background:var(--surface); border:1px solid var(--border); border-radius:8px; }
+  #gsvg { width:100%; height:640px; display:block; }
+  .nl { font-size:11px; fill:var(--text); paint-order:stroke; stroke:#fff; stroke-width:3px; }
+  .fail { color:var(--rem); font-weight:700; } .pass { color:var(--add); font-weight:700; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="ttl"></h1>
+  <p class="sub" id="sub"></p>
+</header>
+<nav id="tabs"></nav>
+<main>
+  <section class="tab" id="tab-changes"></section>
+  <section class="tab" id="tab-score"></section>
+  <section class="tab" id="tab-files"></section>
+  <section class="tab" id="tab-graph">
+    <div class="ctl" id="gctl"></div>
+    <div class="legend" id="glegend"></div>
+    <div id="gwrap"><svg id="gsvg"></svg></div>
+  </section>
+</main>
+<script>
+var DATA = __DATA__;
+(function () {
+  var DF = DATA.diff || null, HAS = !!DF, SC = DATA.score || null;
+  var byId = {}, ALL = DATA.nodes, EDGES = DATA.edges;
+  ALL.forEach(function (n) { byId[n.id] = n; });
+  var LBL = { removed: '지워진 파일', added: '새 파일', changed: '바뀐 파일', same: '그대로' };
+  var COL = { removed: '#c0262d', added: '#1a8f4a', changed: '#1f6fd1', same: '#9aa3b0' };
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function num(v, d) { return v == null ? '-' : (d != null ? Number(v).toFixed(d) : Number(v).toLocaleString()); }
+  function pct(a, b) { if (!a) return ''; var p = Math.round((b - a) / a * 100); return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%'; }
+  function cap(a, n) { return a.length > n ? a.slice(0, n) : a; }
+
+  document.getElementById('ttl').textContent = DATA.title;
+  var vers = HAS ? DF.versions : [];
+  document.getElementById('sub').textContent = HAS
+    ? DF.prevLabel + ' → ' + DF.curLabel + ' · 파일 ' + num(DF.counts.prevFiles) + ' → ' + num(DF.counts.curFiles) + ' · 연결 ' + num(DF.counts.prevEdges) + ' → ' + num(DF.counts.curEdges)
+    : (DATA.meta && DATA.meta.label ? DATA.meta.label + ' · ' : '') + '파일 ' + num(ALL.length) + ' · 연결 ' + num(EDGES.length);
+
+  /* ---------- 탭 ---------- */
+  var tabs = [];
+  if (HAS) tabs.push(['changes', '바뀐 것']);
+  if (SC) tabs.push(['score', '점수']);
+  tabs.push(['files', '파일 표'], ['graph', '그래프']);
+  var nav = document.getElementById('tabs'), shown = {};
+  tabs.forEach(function (t) {
+    var b = document.createElement('button'); b.textContent = t[1]; b.dataset.t = t[0]; nav.appendChild(b);
+    b.addEventListener('click', function () { openTab(t[0]); });
+  });
+  function openTab(id) {
+    if (!tabs.some(function (t) { return t[0] === id; })) id = tabs[0][0];
+    nav.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === id); });
+    document.querySelectorAll('.tab').forEach(function (s) { s.classList.toggle('on', s.id === 'tab-' + id); });
+    if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+    if (id === 'graph') renderGraph();
+  }
+
+  /* ---------- 바뀐 것 ---------- */
+  function deltaCell(a, b, d, worseUp) {
+    if (a == null || b == null) return '<td>-</td>';
+    var x = b - a; if (x === 0) return '<td class="zero">0</td>';
+    var s = (x > 0 ? '+' : '−') + Math.abs(d != null ? x : x).toLocaleString(undefined, d != null ? { minimumFractionDigits: d, maximumFractionDigits: d } : {});
+    return '<td class="' + ((x > 0) === worseUp ? 'up' : 'down') + '">' + s + '</td>';
+  }
+  if (HAS) {
+    var c = DF.counts, h = '';
+    h += '<h2>판별 숫자 비교</h2><table><tr><th class="l">판</th><th>파일</th><th>연결</th><th>토큰 합</th><th>모듈성 Q</th><th>전파 비용 %</th><th>순환 import</th><th>닿지 않는 파일</th><th>한도 넘는 파일</th></tr>';
+    vers.forEach(function (v) {
+      h += '<tr><td class="l">' + esc(v.label) + '</td><td>' + num(v.files) + '</td><td>' + num(v.edges) + '</td><td>' + num(v.tokens) + '</td><td>' + num(v.modularity, 2) + '</td><td>' + num(v.propagation, 1) + '</td><td>' + num(v.cycles) + '</td><td>' + num(v.dead) + '</td><td>' + num(v.over) + '</td></tr>';
+    });
+    var a = vers[vers.length - 2], b = vers[vers.length - 1];
+    h += '<tr class="delta"><td class="l">변화</td>' + deltaCell(a.files, b.files, null, true) + deltaCell(a.edges, b.edges, null, true) + deltaCell(a.tokens, b.tokens, null, true) +
+      deltaCell(a.modularity, b.modularity, 2, false) + deltaCell(a.propagation, b.propagation, 1, true) + deltaCell(a.cycles, b.cycles, null, true) + deltaCell(a.dead, b.dead, null, true) + deltaCell(a.over, b.over, null, true) + '</tr></table>';
+    h += '<p class="muted" style="font-size:13px;margin-top:6px">초록 = 나아짐, 빨강 = 나빠짐 (모듈성 Q는 클수록, 나머지는 작을수록 좋음). 파일 수·연결·토큰 합은 늘고 주는 것 자체가 좋고 나쁨은 아님.</p>';
+    h += '<div class="box"><h2>직전 판 대비 바뀐 것</h2><p><b>' + esc(DF.prevLabel) + '</b> → <b>' + esc(DF.curLabel) + '</b>: ' +
+      '<span class="tag removed">지운 파일 ' + c.removed + '</span> · <span class="tag added">새 파일 ' + c.added + '</span> · <span class="tag changed">바뀐 파일 ' + c.changed + '</span> · 나뉨 연결 ' + c.splitLinks + '개 (토큰이 30% 넘게 준 파일 ' + c.shrunk + '개에서) · 연결 +' + c.addedEdges + ' / −' + c.removedEdges + '</p>';
+    h += '<div class="legend"><span><i class="sw removed"></i>지운 파일(맨 위)</span><span><i class="sw added"></i>새 파일</span><span><i class="sw changed"></i>바뀐 파일</span><span><i class="sw split"></i>나뉨 연결</span></div>';
+    var LIM = 200;
+    function sect(cls, title, ids, fmt) {
+      if (!ids.length) return '';
+      return '<div class="grp ' + cls + '">' + title + ' ' + ids.length + '</div><ul class="list">' + cap(ids, LIM).map(function (x) { return '<li class="' + cls + '">' + fmt(x) + '</li>'; }).join('') + (ids.length > LIM ? '<li class="muted">… 외 ' + (ids.length - LIM) + '개</li>' : '') + '</ul>';
+    }
+    h += sect('removed', '지운 파일', DF.removed, function (id) { var n = byId[id]; return esc(id) + ' <em>전 판 ' + num(n.prevTokens) + '토큰</em>'; });
+    h += sect('added', '새 파일', DF.added, function (id) { var n = byId[id], o = DF.origin[id]; return esc(id) + ' <em>' + num(n.tokens) + '토큰' + (o ? ' · 나뉜 출처 ' + esc(o) : '') + '</em>'; });
+    h += sect('changed', '바뀐 파일', DF.changed, function (id) { var n = byId[id]; return esc(id) + ' <em>' + num(n.prevTokens) + ' → ' + num(n.tokens) + '토큰 (' + pct(n.prevTokens, n.tokens) + ')</em>'; });
+    var sp = DF.splits || [];
+    h += sect('split', '나뉜 파일(출처 → 새 파일)', sp.map(function (x, i) { return i; }), function (i) { var x = sp[i]; return esc(x.s) + ' → ' + esc(x.t) + ' <em>(' + (x.via === 'import' ? '출처가 import함' : '같은 폴더·이름이 이어짐') + ')</em>'; });
+    h += '</div>';
+    document.getElementById('tab-changes').innerHTML = h;
+  }
+
+  /* ---------- 점수 ---------- */
+  if (SC) {
+    var fails = SC.rows.filter(function (r) { return r.worse; });
+    var s = '<h2>' + esc(SC.baseLabel) + ' → ' + esc(SC.headLabel) + ' 구조 점수</h2>' +
+      '<p style="margin-bottom:10px">' + (fails.length ? '<span class="fail">FAIL</span> ' + fails.map(function (r) { return esc(r.label); }).join(', ') + ' 이(가) 전보다 나빠졌다' : '<span class="pass">PASS</span> 전보다 나빠진 줄 없음') + ' (' + esc(SC.lang) + ', 파일 ' + num(SC.baseFiles) + ' → ' + num(SC.headFiles) + ', 연결 ' + num(SC.baseEdges) + ' → ' + num(SC.headEdges) + ')</p>' +
+      '<table><tr><th class="l">점수</th><th>' + esc(SC.baseLabel) + '</th><th>' + esc(SC.headLabel) + '</th><th>변화</th><th class="l">기준</th></tr>' +
+      SC.rows.map(function (r) { return '<tr><td class="l">' + esc(r.label) + '</td><td>' + esc(r.baseText) + '</td><td>' + esc(r.headText) + '</td><td class="' + (r.worse ? 'up' : '') + '">' + esc(r.deltaText) + '</td><td class="l wrap">' + (r.worse ? '<span class="fail">FAIL</span> ' : '') + esc(r.rule) + '</td></tr>'; }).join('') + '</table>';
+    if (SC.notes && SC.notes.length) s += '<div class="box"><h2>참고</h2><ul class="list">' + SC.notes.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
+    document.getElementById('tab-score').innerHTML = s;
+  }
+
+  /* ---------- 파일 표 ---------- */
+  var ORDER = { removed: 0, added: 1, changed: 2, same: 3 };
+  var fState = HAS ? 'diff' : (ALL.some(function (n) { return n.status === 'over'; }) ? 'over' : 'all');
+  var fWrap = document.getElementById('tab-files');
+  fWrap.innerHTML = '<div class="ctl" id="fctl"></div><div id="ftab"></div>';
+  function modes() {
+    var m = []; if (HAS) m.push(['diff', '바뀐 것만']); m.push(['all', '전체']);
+    if (ALL.some(function (n) { return n.status === 'over'; })) m.push(['over', '한도 넘는 것']);
+    return m;
+  }
+  function pick(mode) {
+    return ALL.filter(function (n) { return mode === 'diff' ? n.diff && n.diff !== 'same' : mode === 'over' ? n.status === 'over' && n.diff !== 'removed' : true; });
+  }
+  function renderFiles() {
+    var ctl = document.getElementById('fctl');
+    ctl.innerHTML = modes().map(function (m) { return '<button data-m="' + m[0] + '" class="' + (fState === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('');
+    ctl.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { fState = b.dataset.m; renderFiles(); }); });
+    var rows = pick(fState).sort(function (a, b) { return (HAS ? ORDER[a.diff] - ORDER[b.diff] : 0) || b.tokens - a.tokens; });
+    var LIM = 500;
+    ctl.insertAdjacentHTML('beforeend', '<span class="note">' + rows.length + '개' + (rows.length > LIM ? ' (위 ' + LIM + '개만 표시)' : '') + '</span>');
+    var h = '<table><tr><th>' + (HAS ? '상태' : '') + '</th><th class="l">파일</th><th class="l">묶음</th><th>토큰</th><th>줄</th><th>한도</th>' + (HAS ? '<th class="l">나뉜 출처</th>' : '') + '</tr>';
+    cap(rows, LIM).forEach(function (n) {
+      var d = n.diff || 'same';
+      var tk = d === 'changed' ? num(n.prevTokens) + ' → ' + num(n.tokens) + ' (' + pct(n.prevTokens, n.tokens) + ')' : d === 'removed' ? num(n.prevTokens) + ' → 없음' : num(n.tokens);
+      h += '<tr class="' + (HAS ? d : '') + '"><td>' + (HAS && d !== 'same' ? '<span class="tag ' + d + '">' + LBL[d] + '</span>' : '') + '</td><td class="f">' + esc(n.id) + '</td><td class="l">' + esc(n.group || '') + '</td><td>' + tk + '</td><td>' + (n.lines != null ? num(n.lines) : '-') + '</td><td>' + (n.status === 'over' ? '넘음' : n.status === 'near' ? '근접' : '') + '</td>' +
+        (HAS ? '<td class="f">' + esc((DF.origin && DF.origin[n.id]) || '') + '</td>' : '') + '</tr>';
+    });
+    document.getElementById('ftab').innerHTML = h + '</table>';
+  }
+  renderFiles();
+
+  /* ---------- 그래프 ---------- */
+  var gState = HAS ? 'diff' : (ALL.some(function (n) { return n.status === 'over'; }) ? 'over' : 'all');
+  var GMAX = 400;
+  function renderGraph() {
+    var ctl = document.getElementById('gctl');
+    ctl.innerHTML = modes().map(function (m) { return '<button data-m="' + m[0] + '" class="' + (gState === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('');
+    ctl.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { gState = b.dataset.m; renderGraph(); }); });
+    var nodes = pick(gState).sort(function (a, b) { return b.tokens - a.tokens; }), trunc = nodes.length > GMAX;
+    nodes = cap(nodes, GMAX);
+    var vis = {}; nodes.forEach(function (n) { vis[n.id] = 1; });
+    var links = EDGES.filter(function (e) { return vis[e.s] && vis[e.t]; }).map(function (e) { return { source: e.s, target: e.t, kind: e.diff || 'same' }; });
+    ctl.insertAdjacentHTML('beforeend', '<span class="note">파일 ' + nodes.length + '개 · 연결 ' + links.length + '개' + (trunc ? ' (토큰 큰 순 ' + GMAX + '개만)' : '') + '</span>');
+    document.getElementById('glegend').innerHTML = (HAS ? '<span><i class="sw removed"></i>빨강 = 지운 파일(빨간 점선 = 지운 연결)</span><span><i class="sw added"></i>초록 = 새 파일</span><span><i class="sw changed"></i>파랑 = 바뀐 파일</span><span><i class="sw split"></i>굵은 보라 선 = 나뉜 출처 ↔ 새 파일</span><span><i class="sw same"></i>회색 = 그대로</span>' : '<span><i class="sw same"></i>동그라미 크기 = 토큰, 테두리 굵은 것 = 한도 넘음</span>');
+    var svgEl = document.getElementById('gsvg'); svgEl.innerHTML = '';
+    if (!nodes.length) { svgEl.innerHTML = '<text x="20" y="40" fill="#5b6472">보일 파일이 없다</text>'; return; }
+    if (typeof d3 === 'undefined') { svgEl.innerHTML = '<text x="20" y="40" fill="#5b6472">그래프 라이브러리(d3)를 못 불러왔다. 파일 표를 보라</text>'; return; }
+    var W = svgEl.clientWidth || 1200, H = 640, svg = d3.select(svgEl).attr('viewBox', [0, 0, W, H]);
+    var rad = function (n) { return Math.max(4, Math.sqrt(n.tokens || 1) / 6); };
+    var nd = nodes.map(function (n) { return { id: n.id, n: n }; });
+    var sim = d3.forceSimulation(nd)
+      .force('link', d3.forceLink(links).id(function (d) { return d.id; }).distance(function (l) { return l.kind === 'split' ? 40 : 70; }).strength(function (l) { return l.kind === 'split' ? 0.9 : 0.15; }))
+      .force('charge', d3.forceManyBody().strength(-90))
+      .force('center', d3.forceCenter(W / 2, H / 2))
+      .force('x', d3.forceX(W / 2).strength(0.04)).force('y', d3.forceY(H / 2).strength(0.06))
+      .force('collide', d3.forceCollide(function (d) { return rad(d.n) + 3; })).stop();
+    for (var i = 0; i < 260; i++) sim.tick();
+    var root = svg.append('g');
+    var zm = d3.zoom().scaleExtent([0.3, 6]).on('zoom', function (e) { root.attr('transform', e.transform); });
+    svg.call(zm);
+    var x0 = d3.min(nd, function (d) { return d.x - rad(d.n); }), x1 = d3.max(nd, function (d) { return d.x + rad(d.n) + 140; }), y0 = d3.min(nd, function (d) { return d.y - rad(d.n); }), y1 = d3.max(nd, function (d) { return d.y + rad(d.n); });
+    var k = Math.min(2, 0.94 * Math.min(W / (x1 - x0), H / (y1 - y0)));
+    svg.call(zm.transform, d3.zoomIdentity.translate((W - k * (x0 + x1)) / 2, (H - k * (y0 + y1)) / 2).scale(k));
+    var KC = { removed: '#c0262d', added: '#1a8f4a', split: '#7c3aed', same: '#b8bfca' };
+    var link = root.append('g').selectAll('line').data(links).join('line')
+      .attr('x1', function (d) { return d.source.x; }).attr('y1', function (d) { return d.source.y; }).attr('x2', function (d) { return d.target.x; }).attr('y2', function (d) { return d.target.y; })
+      .attr('stroke', function (d) { return KC[d.kind] || KC.same; })
+      .attr('stroke-width', function (d) { return d.kind === 'split' ? 4.5 : d.kind === 'same' ? 1 : 1.8; })
+      .attr('stroke-opacity', function (d) { return d.kind === 'same' ? 0.55 : 0.95; })
+      .attr('stroke-dasharray', function (d) { return d.kind === 'removed' ? '6 3' : null; });
+    link.filter(function (d) { return d.kind === 'split'; }).raise();
+    var node = root.append('g').selectAll('g').data(nd).join('g').attr('transform', function (d) { return 'translate(' + d.x + ',' + d.y + ')'; });
+    node.append('circle').attr('r', function (d) { return rad(d.n); })
+      .attr('fill', function (d) { return HAS ? COL[d.n.diff || 'same'] : '#6b7a90'; }).attr('fill-opacity', function (d) { return d.n.diff === 'removed' ? 0.55 : 1; })
+      .attr('stroke', function (d) { return d.n.status === 'over' ? '#0f172a' : '#fff'; }).attr('stroke-width', function (d) { return d.n.status === 'over' ? 2.4 : 1; })
+      .attr('stroke-dasharray', function (d) { return d.n.diff === 'removed' ? '3 2' : null; });
+    node.append('title').text(function (d) { return (HAS && d.n.diff && d.n.diff !== 'same' ? '[' + LBL[d.n.diff] + '] ' : '') + d.n.id + ' · ' + num(d.n.tokens) + '토큰'; });
+    var showAll = nodes.length <= 60;
+    node.filter(function (d) { return showAll || (HAS ? d.n.diff !== 'same' && nodes.length <= 120 : d.n.status === 'over' && d.n.tokens > 3000); }).append('text').attr('class', 'nl')
+      .attr('x', function (d) { return rad(d.n) + 3; }).attr('y', 4).text(function (d) { return d.n.name || d.n.id.split('/').pop(); })
+      .style('fill', function (d) { return HAS ? COL[d.n.diff || 'same'] : '#0f172a'; });
+  }
+
+  window.addEventListener('resize', function () { if (document.getElementById('tab-graph').classList.contains('on')) renderGraph(); });
+  openTab((location.hash || '').slice(1) || tabs[0][0]);
+})();
+</script>
+</body>
+</html>

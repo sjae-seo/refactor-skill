@@ -1,0 +1,22 @@
+# refactor_fast.py·refactor_check.py가 읽는 기본값 — 이 도구 옆의 파일이다. 레포·조직에 맞는 값은 설정 폴더(rc_common.py 머리말)의 refactor-fast.tsv에 같은 키로 적으면 그 값이 이긴다. 열(탭): 키  값  뜻. `#` 줄과 빈 줄은 건너뜀. 레포별 설정은 refactor-targets.tsv.
+refactor_words	refactor,리팩터,리팩토링	브랜치 이름이나 올릴 커밋 제목에 이 말(대소문자 무시)이 있으면 타입 오류 집합 비교도 뒤에서 돌린다(몇 분 걸려 푸시 안내에는 다음 push에 보임)
+base_branches	origin/HEAD,origin/main,origin/master,origin/develop,origin/staging	기준 브랜치 후보. 올릴 커밋과 merge-base가 가장 가까운(커밋 수가 적은) 것을 기준으로 쓴다
+budget_sec	150	스크립트 하나가 쓸 수 있는 최대 시간(초). 넘으면 "못 잼"으로 끝내고 임시 worktree를 지운다
+pc_min_delta	0.3	전파 비용이 이만큼(퍼센트포인트) 이상 늘어야 알린다 — 파일 하나만 더해도 0.1씩 흔들려서
+max_lines	6	푸시 안내에 낼 최대 줄 수(머리 줄 포함)
+health_days	14	2주 점검: 마지막 실행 뒤 이만큼(일) 지나야 정기 점검(이 도구를 부르는 쪽의 스크립트)이 다시 돌린다
+modularity_tolerance	0.02	모듈성 Q가 이 값을 넘게 떨어질 때만 나빠짐으로 친다(refactor_score.py FAIL과 refactor_fast 둘 다). 0.01 흔들림은 파일 하나만 더해도 생겨서
+cache_keep_days	7	정기 점검이 캐시 폴더({refactor_cache})에서 이만큼(일) 안 쓴 파일을 지운다
+# allowed_orgs  (기본값 `*` = origin이 있는 모든 레포) 검사할 GitHub 조직 목록(쉼표)을 제한하려면 설정 폴더의 refactor-fast.tsv에 줄을 둔다
+split_small_tokens	500	refactor_check.py 쪼갠 뒤 검사: 새로 생긴 파일이 이 토큰보다 작으면 "작은 새 파일"
+split_small_min_files	4	작은 새 파일이 이만큼 이상이면 경고("합칠 수 있는지")
+cochange_days	90	같이 바뀌는 비율을 재는 git 기간(일, BASE 커밋 날짜 기준)
+cochange_ratio	0.5	두 파일이 같은 커밋에 함께 고쳐진 비율(함께 ÷ 둘 중 하나라도 고쳐진 커밋)이 이 이상이면 "같이 바뀌는 쌍"
+cochange_min_commits	3	같이 바뀐 커밋이 이만큼 이상이어야 쌍으로 침(우연 제외)
+cochange_max_files	20	한 커밋이 이보다 많은 파일을 고쳤으면 같이 바뀐 근거에서 뺌(일괄 수정 커밋)
+merge_small_tokens	700	합칠 후보: 작은 쪽 파일의 크기 상한(토큰, 미만)
+merge_max_tokens	1500	합칠 후보: 합친 크기 상한(토큰). 넘으면 후보에서 뺌
+merge_raw_max_tokens	2000	"걸러내기 전" 쌍으로 세는 합친 크기 상한(토큰). refactor-targets.tsv에 limit_tokens가 있으면 그 값을 씀
+merge_heavy_libs	xlsx,exceljs,pdfjs-dist,three,monaco-editor,mapbox-gl,leaflet,chart.js,echarts,moment	작은 쪽이 이 외부 라이브러리를 가져오면 합칠 후보에서 뺌(쉼표)
+feature_hub_importers	30	기능 묶음을 찾을 때, 이만큼 이상의 파일이 가져오는 파일(과 화면)은 묶음 분해에서 뺌
+feature_gamma	1.5	기능 묶음 분해의 해상도(클수록 잘게 쪼갬)

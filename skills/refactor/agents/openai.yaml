@@ -1,0 +1,4 @@
+interface:
+  display_name: "Behavior-preserving Refactor"
+  short_description: "Plan and verify behavior-preserving refactors"
+  default_prompt: "Use $refactor to review this feature and propose a behavior-preserving change with baseline and verification steps."

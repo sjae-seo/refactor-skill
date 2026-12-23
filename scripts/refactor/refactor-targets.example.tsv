@@ -1,0 +1,20 @@
+# Per-repository settings read by refactor_score.py, refactor_check.py, refactor_check_py.py and refactor_fast.py. This file only shows the format:
+# put your rows in refactor-targets.tsv in your settings folder (the {refactor_config} cell of the settings file, see config.example.md).
+# A repository without a row works too: the tools pick the language with more files, the source folder and the usual entry files, set no size limit,
+# and print "(automatic settings)". Add a row for a large repository, or for each package of a repository with several languages.
+# 14 columns, separated by tabs, `-` when empty: match  lang  src  entries  alias  limit_tokens  token_mode  group_by  root_re  mypy  env_file  front_doors  review_tokens  note.
+# Lines that start with `#` and empty lines are skipped.
+#   match         text found in the git origin url or the folder name (upper and lower case are the same; the first matching row wins)
+#   lang          ts | py
+#   src           source root folder from the repository root. For py, import names start here; `.` for the root
+#   entries       entry files, separated by commas, from the repository root. "Unreachable files" starts from these; empty means that row is not measured
+#   alias         import aliases for ts, `prefix=folder/`, separated by commas (for example `@/=src/`)
+#   limit_tokens  size limit of one file in tokens: the split line. Empty means the default of 10,000
+#   token_mode    tiktoken (cl100k) | chars/4 | lines
+#   group_by      groups for modularity Q. `dir:N` (folders N levels below the source root) or `owners:<file>` (files grouped by which screens of that file reach them). Default dir:2
+#   root_re       py only. Files that match are used without an import (management commands, migrations). Module names written as strings count as used without this
+#   mypy          py only. Arguments for mypy; `{changed}` becomes the changed .py files. The type check is skipped without mypy settings or without mypy in the repository's .venv
+#   env_file      py only. A file to link as `.env` in the temporary worktree when mypy's Django plugin needs settings (`~` works). It is read by the program only and never printed
+#   front_doors   py only. Files (or folders ending in `/`), separated by commas, that go through a re-export on purpose. The reexport check skips them. In code, `__all__` or a `front-door` comment on the import line says the same
+#   review_tokens review line: files between this and the split line need one line in the proposal, one job or mixed. --proposal checks for it. Crossing it is never a FAIL
+example-org/example-web	ts	src	src/main.tsx	@/=src/	2000	tiktoken	dir:2	-	-	-	-	-	example row: it matches only the repository example-org/example-web

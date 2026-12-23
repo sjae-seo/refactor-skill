@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""The one way to start a refactor tool: `refactor-run <tool> [args...]`, from any folder, with the right Python.
+
+  refactor-run refactor_score BASE HEAD --repo DIR        (the .py is optional: refactor_score.py works too)
+  refactor-run --which [tool]                             print the Python it would use (and why), run nothing
+  refactor-run --list                                     print the tools
+  refactor-run --selftest
+
+Why: the size tools count tokens with `tiktoken`, which the system python3 often lacks, and the tools are plain files that
+the shell cannot find by name. This finds the tool by name and picks the Python for you; the working folder stays yours.
+
+Which Python (first that works):
+  1. $REFACTOR_PYTHON (also the way to run refactor_unit_share.py with the repo's own Python, which has `coverage`)
+  2. the `{refactor_python}` cell of ~/.config/toolbox/company/refactor.md (file $REFACTOR_SETTINGS overrides the path)
+  3. the first of these that can `import tiktoken`: the python running this file, `python3` on PATH, `.venv` of the --repo (or the
+     current folder), ~/.venvs/*/bin/python, ~/*/.venv/bin/python
+Tools that do not count tokens (refactor_changed_cov, refactor_changed_lines, refactor_shared_tests, refactor_break_check,
+stack_check) run with `python3` unless 1 or 2 names another one. Exit code: the tool's own; 2 when the tool or a Python for it is not found.
+"""
+import glob
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "refactor_check"))
+from rc_common import company_cells  # noqa: E402
+
+NEEDS_TIKTOKEN = {"refactor_score", "refactor_check", "refactor_check_py", "refactor_fast", "refactor_diff"}
+INSTALL_HINT = "no python with tiktoken found. Make one (python3 -m venv ~/.venvs/refactor && ~/.venvs/refactor/bin/pip install tiktoken) and run again, or name one in the {refactor_python} cell of ~/.config/toolbox/company/refactor.md"
+
+
+def tools():
+    return sorted(p.stem for p in HERE.glob("*.py"))
+
+
+def resolve(name):
+    stem = name[:-3] if name.endswith(".py") else name
+    return HERE / (stem + ".py") if (HERE / (stem + ".py")).is_file() else None
+
+
+def has_tiktoken(py):
+    try:
+        return subprocess.run([py, "-c", "import tiktoken"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def repo_arg(args):
+    for i, a in enumerate(args):
+        if a == "--repo" and i + 1 < len(args):
+            return args[i + 1]
+        if a.startswith("--repo="):
+            return a[7:]
+    return "."
+
+
+def candidates(args):
+    home = Path.home()
+    yield sys.executable
+    yield "python3"
+    repo = Path(repo_arg(args)).expanduser()
+    yield str(repo / ".venv/bin/python")
+    yield str(Path(".venv/bin/python"))
+    yield from sorted(glob.glob(str(home / ".venvs/*/bin/python")))
+    yield from sorted(glob.glob(str(home / "*/.venv/bin/python")))
+
+
+def pick_python(stem, args):
+    """(python path or None, why)."""
+    if os.environ.get("REFACTOR_PYTHON"):
+        return os.environ["REFACTOR_PYTHON"], "$REFACTOR_PYTHON"
+    cell = company_cells().get("refactor_python")
+    if cell:
+        return str(Path(cell).expanduser()), "{refactor_python} in the company settings"
+    if stem not in NEEDS_TIKTOKEN:
+        return "python3", "this tool does not count tokens"
+    seen = set()
+    for c in candidates(args):
+        path = os.path.abspath(c) if os.path.sep in c else c  # not realpath: a venv's python is a link to the system one, with its own packages
+        if path in seen or (os.path.sep in c and not os.path.exists(c)):
+            continue
+        seen.add(path)
+        if has_tiktoken(c):
+            return c, "first python that imports tiktoken"
+    return None, INSTALL_HINT
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    if argv[0] == "--selftest":
+        return selftest()
+    if argv[0] == "--list":
+        print("\n".join(tools()))
+        return 0
+    which = argv[0] == "--which"
+    if which:
+        argv = argv[1:] or ["refactor_score"]
+    tool = resolve(argv[0])
+    if tool is None:
+        print(f"refactor-run: no tool '{argv[0]}'. Tools: {', '.join(tools())}", file=sys.stderr)
+        return 2
+    py, why = pick_python(tool.stem, argv[1:])
+    if py is None:
+        print(f"refactor-run: {why}", file=sys.stderr)
+        return 2
+    if which:
+        print(f"{py}  ({why})")
+        return 0
+    os.execvp(py, [py, str(tool), *argv[1:]])
+
+
+def selftest():
+    import tempfile
+    me = str(Path(__file__).resolve())
+    fails = []
+
+    def run(args, env=None):
+        e = {k: v for k, v in os.environ.items() if k not in ("REFACTOR_PYTHON", "REFACTOR_SETTINGS")}
+        e.update(env or {})
+        return subprocess.run([sys.executable, me, *args], capture_output=True, text=True, env=e)
+
+    def expect(label, cond, info=""):
+        if not cond:
+            fails.append(label)
+            print("FAIL", label, info)
+
+    with tempfile.TemporaryDirectory() as d:
+        settings = Path(d) / "refactor.md"
+        settings.write_text("- {refactor_python}: `/bin/echo` — note\n")
+        r = run(["refactor_score.py", "A", "B"], {"REFACTOR_SETTINGS": str(settings)})
+        expect("company cell picks the python and the .py name resolves", r.returncode == 0 and r.stdout.strip() == f"{HERE}/refactor_score.py A B", r.stdout + r.stderr)
+        r = run(["refactor_score", "A"], {"REFACTOR_SETTINGS": str(settings), "REFACTOR_PYTHON": "/bin/true"})
+        expect("$REFACTOR_PYTHON wins over the company cell", r.returncode == 0 and r.stdout == "", r.stdout + r.stderr)
+        r = run(["--which", "refactor_changed_cov"], {"REFACTOR_SETTINGS": str(Path(d) / "none.md")})
+        expect("a tool that does not count tokens uses python3", r.stdout.startswith("python3 "), r.stdout + r.stderr)
+        venv = Path(d) / "home/.venvs/refactor"  # shaped like `python3 -m venv`: bin/python is a link to the python that made it
+        site = venv / f"lib/python{sys.version_info[0]}.{sys.version_info[1]}/site-packages"
+        site.mkdir(parents=True)
+        (venv / "bin").mkdir()
+        (site / "tiktoken.py").write_text("")
+        base = os.path.realpath(sys.executable)
+        (venv / "pyvenv.cfg").write_text(f"home = {os.path.dirname(base)}\n")
+        (venv / "bin/python").symlink_to(base)
+        r = subprocess.run([base, me, "--which"], capture_output=True, text=True, cwd=d,
+                           env={**os.environ, "HOME": str(Path(d) / "home"), "REFACTOR_PYTHON": "", "REFACTOR_SETTINGS": str(Path(d) / "none.md")})
+        expect("a venv made from this same python is found, not skipped as a duplicate", r.returncode == 0 and (has_tiktoken(base) or has_tiktoken("python3") or str(venv) in r.stdout), r.stdout + r.stderr)
+    r = run(["nope"])
+    expect("unknown tool exits 2 and lists the tools", r.returncode == 2 and "refactor_score" in r.stderr, r.stderr)
+    r = run(["--list"])
+    expect("--list names the tools", "refactor_check_py" in r.stdout.split(), r.stdout)
+    print("selftest:", "FAILED " + ", ".join(fails) if fails else "ok refactor-run (python choice, name resolution, unknown tool)")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
